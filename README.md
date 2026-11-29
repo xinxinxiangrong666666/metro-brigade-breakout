@@ -6,7 +6,7 @@
 
 ##  在线试玩（免安装）
 
-👉 **https://709ec52d02c64b8a8022b7c0fbe70521.app.workbuddy.link/**
+👉 **https://xinxinxiangrong666666.github.io/metro-brigade-breakout/**
 
 手机横屏打开即玩，不需要下载、不需要装 Python。想在本地跑源码见下方「怎么玩」。
 
