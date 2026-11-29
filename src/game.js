@@ -172,23 +172,23 @@ function skillIcon(id) {
 }
 
 const background = new Image();
-background.src = "assets/battle-background.png";
+background.src = "assets/battle-background.webp";
 const gaoxinBg = new Image();
-gaoxinBg.src = "assets/stage-gaoxin.png";
+gaoxinBg.src = "assets/stage-gaoxin.webp";
 const qianhaiwanBg = new Image();
-qianhaiwanBg.src = "assets/stage-qianhaiwan.png";
+qianhaiwanBg.src = "assets/stage-qianhaiwan.webp";
 const nantouBg = new Image();
-nantouBg.src = "assets/stage-nantou.png";
+nantouBg.src = "assets/stage-nantou.webp";
 const qianhaiBg = new Image();
-qianhaiBg.src = "assets/stage-qianhaishi.png";
+qianhaiBg.src = "assets/stage-qianhaishi.webp";
 const shenzhongBg = new Image();
-shenzhongBg.src = "assets/stage-shenzhong.png";
+shenzhongBg.src = "assets/stage-shenzhong.webp";
 
 const nantouIntroImg = new Image();
-nantouIntroImg.src = "assets/stage-nantou666.png";
+nantouIntroImg.src = "assets/stage-nantou666.webp";
 
 const metroMapImg = new Image();
-metroMapImg.src = "assets/6666688888.png";
+metroMapImg.src = "assets/6666688888.webp";
 
 const spriteImage = new Image();
 spriteImage.src = "assets/traveler-sprites.png";
@@ -1932,11 +1932,66 @@ function setLoadingProgress(value) {
   document.querySelector("#startBtn").hidden = false;
 }
 
-const loadingTimer = window.setInterval(() => {
-  const step = loadingProgressValue < 62 ? 9 : loadingProgressValue < 90 ? 4 : 2;
-  setLoadingProgress(loadingProgressValue + step);
-  if (loadingProgressValue >= 100) window.clearInterval(loadingTimer);
-}, 45);
+// 真实素材加载门控：等全部图片下载完成（或失败超时）才放行，避免手机弱网"素材丢失"
+const loadingAssets = [background, gaoxinBg, qianhaiwanBg, nantouBg, qianhaiBg, shenzhongBg,
+  nantouIntroImg, metroMapImg, spriteImage, blockAtlasImage, ...pixelIcons];
+const loadingTotal = loadingAssets.length;
+let loadingDone = 0;
+let loadingSettled = false;
+
+function settleLoading() {
+  if (loadingSettled) return;
+  loadingSettled = true;
+  setLoadingProgress(100);
+}
+
+function onAssetSettled() {
+  loadingDone = Math.min(loadingDone + 1, loadingTotal);
+  // 留 8% 给最后的图集清理（sprite/atlas 的 load 回调里做像素处理）
+  const pct = 4 + Math.round((loadingDone / Math.max(loadingTotal, 1)) * 88);
+  setLoadingProgress(pct);
+  if (loadingDone >= loadingTotal) {
+    // 给图集清理一点点时间，再放行
+    window.setTimeout(settleLoading, 120);
+  }
+}
+
+// 单张素材带超时重试：弱网下卡住不会留下永久白块
+function loadAssetWithRetry(img, retriesLeft = 2) {
+  return new Promise((resolve) => {
+    if (!img) return resolve();
+    if (img.complete && img.naturalWidth) return resolve();
+    let settled = false;
+    let timer = 0;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      img.removeEventListener("load", onLoad);
+      img.removeEventListener("error", onError);
+      if (!ok && retriesLeft > 0 && img.src) {
+        // 强制重新请求（加时间戳绕开缓存中的半截状态）
+        const base = img.src.split("?")[0];
+        img.src = base + "?r=" + Date.now();
+        resolve(loadAssetWithRetry(img, retriesLeft - 1));
+        return;
+      }
+      resolve();
+    };
+    const onLoad = () => finish(true);
+    const onError = () => finish(false);
+    img.addEventListener("load", onLoad);
+    img.addEventListener("error", onError);
+    // 单张超过 15 秒未完成 => 触发重试
+    timer = window.setTimeout(() => finish(false), 15000);
+  });
+}
+
+Promise.all(loadingAssets.map((img) => loadAssetWithRetry(img).then(() => onAssetSettled())))
+  .then(() => window.setTimeout(settleLoading, 120));
+
+// 兜底：弱网/单张卡死也不能永远进不去（最多等 25 秒）
+window.setTimeout(settleLoading, 25000);
 
 renderSkillRack();
 updateHud();
